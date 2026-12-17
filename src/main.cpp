@@ -1,6 +1,7 @@
 #include <iostream>
 #include <cstring>
 #include <sstream>
+#include <string>
 #include <string_view>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -61,6 +62,30 @@ std::string evaluateMIMEtype(std::string extension)
     return "application/octet-stream";
 }
 
+bool handleCustomPath(std::string path, int client)
+{
+  std::string filepath = "subsites/" + path + ".html";
+
+  if(!fs::exists(filepath))
+  {
+    respondNotFound(client);
+    return false;
+  }
+
+  std::string body = readHTML(filepath);
+  std::string response =
+    "HTTP/1.1 200 OK\r\n"
+    "Content-Type: text/html\r\n"
+    "Content-Length: " + std::to_string(body.length()) + "\r\n"
+    "Connection: close\r\n"
+    "\r\n" +
+    body;
+
+    send(client, response.c_str(), response.length(), 0);
+
+    return true;
+}
+
 int main()
 {
     int server = socket(AF_INET, SOCK_STREAM, 0);
@@ -101,6 +126,7 @@ int main()
         const char* PATH = REC_PATH.c_str();
         const char* VERSION = REC_VERSION.c_str();
 
+        
         if(strcmp(PATH, "/") == 0)
         {
             std::string body = generateIndex();
@@ -114,53 +140,7 @@ int main()
         
             send(client, response.c_str(), response.size(), 0);
         }
-        else if(strcmp(PATH, "/ai") == 0)
-        {
-            std::string body = readHTML("ai");
-            if(strcmp(body.c_str(), "err") != 0)
-            {
-                std::string response =
-                    "HTTP/1.1 200 OK\r\n"
-                    "Content-Type: text/html\r\n"
-                    "Content-Length: " + std::to_string(body.size()) + "\r\n"
-                    "Connection: close\r\n"
-                    "\r\n" +
-                    body;
-
-                send(client, response.c_str(), response.size(), 0);
-            }
-            else 
-            {
-                respondServerError(client);
-            }
-        }
-        else
-        {
-            std::string_view view = PATH;
-            if(!view.empty())
-                view.remove_prefix(1);
-
-            std::string fileBody = serveFile(std::string(view));
-
-            if(strcmp(fileBody.c_str(), "nf") == 0)
-                respondNotFound(client);
-            else if(strcmp(fileBody.c_str(), "err") == 0)
-                respondServerError(client);
-
-            size_t pos = view.rfind('.');
-            std::string_view ext = (pos == std::string_view::npos) ? std::string_view{} : view.substr(pos);
-
-            std::string MIMEtype = evaluateMIMEtype(std::string(ext));
-
-            std::string response = 
-                "HTTP/1.1 200 OK\r\n"
-                "Content-Type: " + MIMEtype + "\r\n"
-                "Content-Length: " + std::to_string(fileBody.size()) + "\r\n"
-                "Connection: close\r\n"
-                "\r\n" + fileBody;
-            
-            send(client, response.c_str(), response.size(), 0);
-        }
+        else handleCustomPath(PATH, client);
 
         close(client);
     }
