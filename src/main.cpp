@@ -64,15 +64,16 @@ std::string evaluateMIMEtype(std::string extension)
 
 bool handleCustomPath(std::string path, int client)
 {
-  std::string filepath = "subsites/" + path + ".html";
+  std::string filepath = path;
 
-  if(!fs::exists(filepath))
+  std::string body = readHTML(filepath);
+  if(std::strcmp(body.c_str(), "nf" ) == 0)
   {
+    std::cerr << "Filepath: " << filepath << " doesn't exist, \n";
     respondNotFound(client);
     return false;
   }
 
-  std::string body = readHTML(filepath);
   std::string response =
     "HTTP/1.1 200 OK\r\n"
     "Content-Type: text/html\r\n"
@@ -85,7 +86,29 @@ bool handleCustomPath(std::string path, int client)
 
     return true;
 }
+bool serveAdditionalFile(const std::string& filename, int client)
+{
+  std::string body = serveFile(filename);
+  if(std::strcmp(body.c_str(), "nf") == 0)
+  {
+    respondNotFound(client);
+    return false;
+  }
+  std::string fileExtension = filename.substr(filename.find_last_of("."));
 
+  std::string response =
+  "HTTP/1.1 200 OK\r\n"
+  "Content-Type: " + MIMETYPES.at(fileExtension) + "\r\n"
+  "Content-Length: " + std::to_string(body.length()) + "\r\n"
+  "Connection: close\r\n"
+  "\r\n" +
+  body;
+
+  send(client, response.c_str(), response.length(), 0);
+
+  return true;
+
+}
 int main()
 {
     int server = socket(AF_INET, SOCK_STREAM, 0);
@@ -140,6 +163,8 @@ int main()
         
             send(client, response.c_str(), response.size(), 0);
         }
+        else if(std::string(PATH).find('.') != std::string::npos)
+          serveAdditionalFile(PATH, client);
         else handleCustomPath(PATH, client);
 
         close(client);
